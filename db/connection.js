@@ -54,15 +54,22 @@ const connectDB = async () => {
         await mongoose.connect(mongoURI);
       }
     } else {
-      // Production/Atlas connection with longer timeout for SRV resolution
-      await mongoose.connect(mongoURI, {
-        dbName: process.env.DB_NAME || 'ecommerseai',
-        maxPoolSize: 10,
-        serverSelectionTimeoutMS: 30000, // 30 seconds for Atlas SRV lookup
-        socketTimeoutMS: 45000,
-        retryWrites: true,
-        w: 'majority'
-      });
+      // Production/Atlas connection with fallback
+      try {
+        await mongoose.connect(mongoURI, {
+          dbName: process.env.DB_NAME || 'ecommerseai',
+          maxPoolSize: 10,
+          serverSelectionTimeoutMS: 10000, // 10 seconds for Atlas
+          socketTimeoutMS: 45000,
+          retryWrites: true,
+          w: 'majority'
+        });
+      } catch (atlasError) {
+        console.log('Atlas connection failed, falling back to in-memory database...');
+        console.log('Error:', atlasError.message);
+        mongoURI = await startInMemoryDB();
+        await mongoose.connect(mongoURI);
+      }
     }
 
     console.log(`MongoDB Connected: ${mongoose.connection.host}`);
